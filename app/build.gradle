@@ -1,0 +1,12 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'kr.studynote.hansik'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'kr.studynote.hansik'
+        minSdk 26
+        targetSdk 34
+        versionCode 2
+        versionName '1.1.0'
+    }
+}
