@@ -7,15 +7,48 @@ try {state=JSON.parse(localStorage.getItem(PERSIST))||initial();}
 catch {state=initial();}
 if(!state || state.version!==1) state=initial();
 const memory=new Map(), pending=new Map();
-for(const lesson of ALL_LESSONS) memory.set(lesson.id,makeLesson(lesson));
+for (const lesson of ALL_LESSONS) {
+  const questions=makeLesson(lesson);
+  questions.forEach((q,i)=>{q.topic=PREVIOUS_TOPICS[lesson.id][i]});
+  memory.set(lesson.id,questions);
+}
 const byGroup=new Map(ALL_LESSONS.map(x=>[x.id,x]));
+const selectedGroups = new Map();
+for (const [unit, slots] of Object.entries(RANKED_UNITS)) {
+  const original = byGroup.get(unit);
+  for (const mode of ["past", "apply"]) {
+    const group = mode+"-"+unit, concepts = new Map();
+    const rows = slots.map(([bank,number,topic,date,examNo],i) => {
+      const row = bank==="extra" ? EXTRA_EXERCISES[number-1] : byGroup.get(bank).rows[number-1];
+      if (!concepts.has(topic)) concepts.set(topic,{title:MEASURED_TOPICS[topic].name,explanation:MEASURED_TOPICS[topic].summary,numbers:[]});
+      concepts.get(topic).numbers.push(i+1);
+      return row;
+    });
+    const lesson = {id:group, name:original.name, note:original.note, rows, concepts:[...concepts.values()], mode, unit};
+    byGroup.set(group,lesson);
+    selectedGroups.set(group,slots);
+    if (mode==="apply") {
+      const questions = rows.map(([prompt,correct,c1,c2,c3,why],i) => {
+        const [, ,topic,date,examNo]=slots[i], answer=(i+Math.floor(i/4)+examNo)%4;
+        const options=[c1,c2,c3]; options.splice(answer,0,correct);
+        return {id:group+"#"+(i+1),group,no:i+1,prompt,options,answer,why,topic,date,examNo};
+      });
+      memory.set(group,questions);
+    }
+  }
+}
+const isSelectedPaper=g=>byGroup.get(g)?.mode==="past";
 const isPaper=g=>EXAM_DATES.includes(g);
 const examTitle = date => {
   const year = date.slice(0,4);
   const rounds = EXAM_DATES.filter(day => day.startsWith(year)).slice().reverse();
   return year+"년 "+(rounds.indexOf(date)+1)+"회차";
 };
-const groupName=g=>isPaper(g)?examTitle(g):byGroup.get(g)?.name||"복습";
+function groupName(g) {
+  if (isPaper(g)) return examTitle(g);
+  const l=byGroup.get(g);
+  return l ? l.name+(l.mode==="past"?" · 선정 기출":l.mode==="apply"?" · 응용 연습":" · 이전판") : "복습";
+}
 const groupN=g=>isPaper(g)?60:byGroup.get(g)?.rows.length||0;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 let epoch=0, current=null, filter="active", noticeTimer;
@@ -91,13 +124,15 @@ function historyCards() {
     return '<details class="attempt-card"><summary><span><strong>'+examTitle(g)+'</strong><small>'+dateLabel(g)+' 시행 · '+list.length+'회 완료</small></span><span class="last-score">최근 '+scoreOf(last.hits,last.total)+'점</span></summary><ol>'+history+'</ol></details>';
   }).join('')+'</div>';
 }
-function frequencyInfo(topic, withSources=false) {
-  const e=TOPIC_EVIDENCE[topic];
-  if (!e) return "";
-  const dates=Object.keys(e.papers), count=dates.length, stars=Math.ceil(count/2);
-  if (!withSources) return '<div class="frequency"><span aria-label="빈출도 '+stars+'점, 5점 만점">빈출도 <b aria-hidden="true">'+'★'.repeat(stars)+'☆'.repeat(5-stars)+'</b></span><span>'+count+' / '+FREQUENCY_SAMPLE.length+'회차</span></div>';
-  const links=dates.slice().reverse().map(date=>anchor(dateLabel(date)+' · '+e.papers[date]+'번',paperURL(date))).join(' ');
-  return '<details class="sources"><summary>빈출 근거 · '+esc(e.name)+'</summary><p>표본 10회차 중 '+count+'회차에서 이 개념을 확인했어요. 회차마다 대표 문항 하나를 표시해요.</p><div>'+links+'</div></details>';
+function starLevel(count) {
+  return 1 + [5,12,24,36].filter(min=>count>=min).length;
+}
+function frequencyInfo(q) {
+  if (!MEASURED_TOPICS[q.topic]) return "";
+  const e=MEASURED_TOPICS[q.topic], dates=Object.keys(e.papers);
+  const count=dates.length, stars=starLevel(count);
+  const links=dates.map(date=>anchor(date+" · "+e.papers[date].join("·")+"번",paperURL(date))).join(" ");
+  return '<details class="sources frequency-details"><summary><span class="frequency"><span aria-label="빈출도 '+stars+'점, 5점 만점">빈출도 <b aria-hidden="true">'+'★'.repeat(stars)+'☆'.repeat(5-stars)+'</b></span><span>'+count+' / '+EXAM_DATES.length+'회차</span></span><span class="topic-name">'+esc(e.name)+' · 출처 보기</span></summary><p>이 개념을 확인한 '+count+'개 회차예요. 같은 회차의 여러 문항은 별점에 한 번 반영해요.</p><div>'+links+'</div></details>';
 }
 function sessionText(group){
   const s=state.sessions[group], attempts=attemptsFor(group);
@@ -108,6 +143,7 @@ function sessionText(group){
   }
   if(s?.finished)return "풀이 완료";
   if(s&&s.answers.some(v=>v!=null))return s.answers.filter(v=>v!=null).length+" / "+groupN(group)+" 풀이";
+  if (isSelectedPaper(group)) return selectedGroups.get(group).every(slot=>state.saved[slot[3]])?"기기에 저장됨":"미저장 회차는 인터넷 필요";
   return isPaper(group)?(state.saved[group]?"기기에 저장됨":"처음엔 인터넷 필요"):"오프라인";
 }
 function exams(){
@@ -133,15 +169,17 @@ function practice(){
     ["한식 기초", ["cooking", "kitchen"]],
     ["조리법별 연습", LESSONS.filter(l => l.id.startsWith("dish-")).map(l => l.id)]
   ];
-  const count = ALL_LESSONS.reduce((sum, l) => sum + l.rows.length, 0);
-  main.innerHTML = `<div class="section-intro"><span class="kicker">오프라인 학습</span><h1>개념 연습</h1><p class="sub">${ALL_LESSONS.length}단원 · 자체 연습 ${count}문항</p></div>` +
-    sections.filter(([, ids]) => ids.length).map(([name, ids]) =>
-      '<section><h2>'+esc(name)+'</h2><div class="list">'+ids.map(id => {
-        const l = byGroup.get(id);
-        const badge = state.sessions[id] ? '<span class="badge">'+esc(sessionText(id))+'</span>' : "";
-        return row("book", l.name, l.rows.length+"문항 · "+l.note, "group", id, badge);
-      }).join("")+'</div></section>'
-    ).join("") + '<details class="sources scale"><summary>빈출도 별점 기준</summary><p>기존 20개 빈출 개념에 한해 10개 기출 회차에서 확인한 횟수를 표시해요. 별 하나당 두 회차예요.</p></details>';
+  const mode=state.practiceMode==="apply"?"apply":"past";
+  const old=ALL_LESSONS.filter(l=>state.sessions[l.id]);
+  main.innerHTML = '<div class="section-intro"><h1>단원별 빈출 20제</h1><p class="sub">공개 기출 47회차 · 2,820문항 기준</p></div>'+
+    '<div class="filters">'+[["past","선정 기출"],["apply","오프라인 응용"]].map(([k,t])=>'<button class="pill" data-do="mode" data-val="'+k+'" aria-pressed="'+(mode===k)+'">'+t+'</button>').join("")+'</div>'+
+    '<p class="footnote">'+(mode==="past"?"선정된 기출 원문을 풀어요. 각 회차는 처음 열 때 기기에 저장해요.":"같은 기출 개념을 응용한 문제예요. 설치 직후부터 오프라인으로 풀 수 있어요.")+'</p>'+
+    sections.map(([name,ids])=>'<section><h2>'+esc(name)+'</h2><div class="list">'+ids.map(id=>{
+      const g=mode+"-"+id,l=byGroup.get(g);
+      return row("book",l.name,"20문항 · "+sessionText(g),"group",g);
+    }).join("")+'</div></section>').join("")+
+    '<details class="sources scale"><summary>별점과 선정 기준</summary><p>별은 문제에서 다루는 개념이 47개 공개 회차 중 몇 회차에서 확인됐는지 나타내요. 1~4회는 ★1, 5~11회는 ★2, 12~23회는 ★3, 24~35회는 ★4, 36~47회는 ★5예요.</p><p>단원의 주요 개념을 먼저 확보하고 나머지 자리는 출제 회차가 많은 개념부터 채웠어요. 조리법 단원은 재료와 가열 원리도 포함해요. 같은 기출이 관련 단원에 다시 나올 수 있어요.</p>'+anchor("47회차 원문 목록",SOURCE_INDEX)+'</details>'+
+    (old.length?'<details class="sources"><summary>이전판에서 풀던 단원</summary>'+old.map(l=>row("book",l.name,sessionText(l.id),"group",l.id)).join("")+'</details>':"");
 }
 function entries(completed){
   return Object.entries(state.records).filter(([,r])=>r.wrong>0 && (r.streak>=2)===completed)
@@ -159,7 +197,7 @@ function notes(){
 }
 function info(){
   header("","자료 안내");
-  main.innerHTML=`<div class="section-intro"><h1>자료 안내</h1></div><div class="list"><div class="row detail"><div><strong>연도별 기출</strong><p>2004~2016년 지필 기출 47회차를 시행일로 찾을 수 있어요. 선택한 회차의 문제와 해설은 쿡패스의 공개 페이지에서 이 기기로 읽어 와요. 법령이 바뀐 일부 문항은 쿡패스의 수정판이에요.</p>${anchor("쿡패스 기출 목록",SOURCE_INDEX)} · ${anchor("전자문제집 CBT",CBT_INDEX)}</div></div><div class="row detail"><div><strong>개념 연습</strong><p>필기 범위에 맞춘 자체 연습문제예요. 단원을 마치면 문제별 근거와 핵심 개념을 다시 볼 수 있어요. 별점은 각 개념이 확인된 회차 수를 나타내요. 기출은 시행 당시 기준을 함께 확인하세요.</p>${anchor("큐넷 한식조리기능사",QNET)}</div></div><div class="row detail"><div><strong>휴대폰에 저장되는 기록</strong><p>기출 회차별 점수와 풀이 횟수, 진도와 오답은 이 앱 안에 저장돼요. 앱을 닫아도 유지되며 앱 데이터를 지우거나 삭제하면 기록도 지워져요.</p></div></div></div>`;
+  main.innerHTML=`<div class="section-intro"><h1>자료 안내</h1></div><div class="list"><div class="row detail"><div><strong>연도별 기출</strong><p>2004~2016년 지필 기출 47회차를 시행일로 찾을 수 있어요. 선택한 회차의 문제와 해설은 쿡패스의 공개 페이지에서 이 기기로 읽어 와요. 법령이 바뀐 일부 문항은 쿡패스의 수정판이에요.</p>${anchor("쿡패스 기출 목록",SOURCE_INDEX)} · ${anchor("전자문제집 CBT",CBT_INDEX)}</div></div><div class="row detail"><div><strong>개념 연습</strong><p>단원마다 선정 기출 20문항과 같은 주제의 오프라인 응용 연습을 제공해요. 별점을 누르면 47개 공개 회차에서 확인한 근거가 열려요. 단원을 마치면 문항별 정답과 개념을 복습할 수 있어요. 기출은 시행 당시 기준을 함께 확인하세요.</p>${anchor("큐넷 한식조리기능사",QNET)}</div></div><div class="row detail"><div><strong>휴대폰에 저장되는 기록</strong><p>기출 회차별 점수와 풀이 횟수, 진도와 오답은 이 앱 안에 저장돼요. 앱을 닫아도 유지되며 앱 데이터를 지우거나 삭제하면 기록도 지워져요.</p></div></div></div>`;
 }
 async function readGroup(g){
   if(memory.has(g)) return memory.get(g);
@@ -168,6 +206,12 @@ async function readGroup(g){
     memory.set(g,items);if(!state.saved[g])edit(st=>st.saved[g]=true);return items;
   }).finally(()=>pending.delete(g)));
   return pending.get(g);
+}
+async function getQuestion(group,index) {
+  if (!isSelectedPaper(group)) return (await readGroup(group))[index];
+  const [, ,topic,date,examNo]=selectedGroups.get(group)[index];
+  const original=(await readGroup(date))[examNo-1];
+  return {...original,id:group+"#"+(index+1),group,no:index+1,topic,date,examNo};
 }
 function newSession(g){return {pos:0, answers:Array(groupN(g)).fill(null), finished:false};}
 const sourceGroup=(id)=>id.slice(0,id.lastIndexOf("#"));
@@ -182,33 +226,33 @@ async function quiz(g,stamp){
   let s=session(g);
   if(s?.finished){go("result",g);return;}
   const group=g==="review"?sourceGroup(s.ids[s.pos]):g;
-  if(!memory.has(group))main.innerHTML=`<div class="empty loading" role="status"><div class="spinner"></div><h2>기출 자료를 여는 중이에요</h2><p>${esc(groupName(group))} · 쿡패스</p></div>`;
+  const index=g==="review"?Number(s.ids[s.pos].split("#").pop())-1:(s?.pos||0);
+  const paper=isSelectedPaper(group)?selectedGroups.get(group)[index][3]:group;
+  if(!memory.has(paper))main.innerHTML=`<div class="empty loading" role="status"><div class="spinner"></div><h2>기출 자료를 여는 중이에요</h2><p>${esc(groupName(group))} · 쿡패스</p></div>`;
   try{
-    const items=await readGroup(group);if(stamp!==epoch)return;
+    const q=await getQuestion(group,index);if(stamp!==epoch)return;
     if(!s){if(!edit(st=>{st.sessions[g]=newSession(g);st.recent=g;}))return;s=session(g);}
-    const q=g==="review"?items.find(q=>q.id===s.ids[s.pos]):items[s.pos];
     if(!q)throw Error("문항을 찾을 수 없어요.");
     current={g,q,pos:s.pos};
     const choice=s.answers[s.pos],answered=choice!=null,hit=choice===q.answer;
     const total=s.answers.length;
-    main.innerHTML=`<div class="split progress-head"><span>${g==="review"?esc(groupName(group))+" · "+q.no+"번":(isPaper(group)?"기출 풀이":"개념 연습")}</span><strong>${s.pos+1} / ${total}</strong></div><progress class="bar" max="${total}" value="${s.pos+(answered?1:0)}" aria-label="풀이 진행률"></progress>
-      <section class="q-card">${q.topic?frequencyInfo(q.topic):""}<div class="q-meta"><span>문제 ${String(q.no).padStart(2,"0")}</span>${q.updated?'<span class="badge">원문 제공처 현행화</span>':""}</div><h1>${esc(q.prompt)}</h1>${q.context?`<p class="q-extra">${esc(q.context)}</p>`:""}${q.figure?`<p class="smalltext">그림이 포함된 문항이에요. ${anchor("그림 원문",paperURL(group))}</p>`:""}</section>
+    main.innerHTML=`<div class="split progress-head"><span>${g==="review"?esc(groupName(group))+" · "+q.no+"번":(isPaper(group)||isSelectedPaper(group)?"기출 풀이":"개념 연습")}</span><strong>${s.pos+1} / ${total}</strong></div><progress class="bar" max="${total}" value="${s.pos+(answered?1:0)}" aria-label="풀이 진행률"></progress>
+      <section class="q-card">${frequencyInfo(q)}<div class="q-meta"><span>문제 ${String(q.no).padStart(2,"0")}</span>${q.date?'<span class="badge">'+esc(q.date)+' · 기출 '+q.examNo+'번</span>':""}${q.updated?'<span class="badge">원문 제공처 현행화</span>':""}</div><h1>${esc(q.prompt)}</h1>${q.context?`<p class="q-extra">${esc(q.context)}</p>`:""}${q.figure?`<p class="smalltext">그림이 포함된 문항이에요. ${anchor("그림 원문",paperURL(paper))}</p>`:""}</section>
       <div class="choices" aria-label="보기">${q.options.map((v,i)=>{
         const correct=answered&&i===q.answer,wrong=answered&&!hit&&choice===i;
         return `<button class="choice ${correct?"correct":wrong?"wrong":""}" data-do="answer" data-val="${i}" ${answered?"disabled":""}><span class="circle">${i+1}</span><span class="choice-label">${esc(v)}</span>${correct||wrong?`<span class="flag">${correct?"정답":"내 답"}</span>`:""}</button>`;
       }).join("")}</div>
-      ${answered?`<section class="feedback ${hit?"":"miss"}" role="status"><h2>${hit?"정답이에요":"오답노트에 저장했어요"}</h2><p class="answerkey">정답 ${"①②③④"[q.answer]} ${esc(q.options[q.answer])}</p><p>${esc(q.why)}</p>${q.topic?frequencyInfo(q.topic,true):""}${g==="review"?`<p class="context">연속 정답 ${Math.min(state.records[q.id]?.streak||0,2)}/2 · ${(state.records[q.id]?.streak>=2?"복습 완료":"복습 중")}</p>`:""}</section>`:""}
+      ${answered?`<section class="feedback ${hit?"":"miss"}" role="status"><h2>${hit?"정답이에요":"오답노트에 저장했어요"}</h2><p class="answerkey">정답 ${"①②③④"[q.answer]} ${esc(q.options[q.answer])}</p><p>${esc(q.why)}</p>${g==="review"?`<p class="context">연속 정답 ${Math.min(state.records[q.id]?.streak||0,2)}/2 · ${(state.records[q.id]?.streak>=2?"복습 완료":"복습 중")}</p>`:""}</section>`:""}
       <div class="quiz-actions">${s.pos?button(icon("back")+'이전',"prev","","outline"):""}${answered?button(s.pos===total-1?"결과 보기":'다음 문제 '+icon("arr"),"next","","primary"):""}</div>
-      ${isPaper(group)?`<div class="paperlink">${anchor("쿡패스 원문 · 해설",paperURL(group))}</div>`:""}`;
+      ${q.date||isPaper(group)?`<div class="paperlink">${anchor("쿡패스 원문 · "+(q.examNo||q.no)+"번",paperURL(q.date||paper))}</div>`:""}`;
   }catch(e){
     if(stamp!==epoch)return;current=null;
-    main.innerHTML=`<div class="errorbox"><span class="tile">${icon("book")}</span><h2>회차를 불러오지 못했어요</h2><p>${esc(groupName(group))}의 연결 상태나 원문 형식을 확인해 주세요. 이미 저장한 다른 회차와 개념 연습은 계속 풀 수 있어요.</p><div class="actions">${button("다시 시도","retry","","primary")}${button("개념 연습","tab","practice")}</div>${isPaper(group)?anchor("쿡패스에서 원문 열기",paperURL(group)):""}</div><details class="manual"><summary>원문을 복사해 가져오기</summary><p class="sub">위 링크에서 해당 회차 페이지 전체를 복사한 후 여기에 붙여넣으세요. 시행일, 60문항과 정답·해설을 확인한 뒤 이 기기에 저장해요.</p><textarea id="paper-text" aria-label="복사한 기출 원문" placeholder="시행일과 전체 문항을 붙여넣으세요"></textarea>${button("이 회차 가져오기","paste-paper",group,"primary")}<p id="paste-error" role="status"></p></details>`;
+    main.innerHTML=`<div class="errorbox"><span class="tile">${icon("book")}</span><h2>회차를 불러오지 못했어요</h2><p>${esc(groupName(group))}의 연결 상태나 원문 형식을 확인해 주세요. 이미 저장한 다른 회차와 개념 연습은 계속 풀 수 있어요.</p><div class="actions">${button("다시 시도","retry","","primary")}${isSelectedPaper(group)?button("이 단원 오프라인 응용 풀기","group","apply-"+byGroup.get(group).unit):button("개념 연습","tab","practice")}</div>${isPaper(paper)?anchor("쿡패스에서 원문 열기",paperURL(paper)):""}</div><details class="manual"><summary>원문을 복사해 가져오기</summary><p class="sub">위 링크에서 해당 회차 페이지 전체를 복사한 후 여기에 붙여넣으세요. 시행일, 60문항과 정답·해설을 확인한 뒤 이 기기에 저장해요.</p><textarea id="paper-text" aria-label="복사한 기출 원문" placeholder="시행일과 전체 문항을 붙여넣으세요"></textarea>${button("이 회차 가져오기","paste-paper",paper,"primary")}<p id="paste-error" role="status"></p></details>`;
   }
 }
-function conceptReview(g, session) {
+function conceptReview(g, session, questions=memory.get(g)) {
   const lesson = byGroup.get(g);
   if (!lesson) return "";
-  const questions = memory.get(g);
   const concepts = [...(lesson.concepts || [])];
   const original = originalSummaries[g];
   if (original) {
@@ -224,7 +268,7 @@ function conceptReview(g, session) {
       const q = questions[n-1];
       return '<li><strong>'+n+'번 · '+esc(q.prompt)+'</strong><p>정답 · '+esc(q.options[q.answer])+'</p><p>'+esc(q.why)+'</p></li>';
     }).join("");
-    return '<article><h3>'+esc(c.title)+'</h3><p>'+esc(c.explanation)+'</p><details><summary>'+
+    return '<article><h3>'+esc(c.title)+'</h3><p>'+esc(c.explanation || questions[c.numbers[0]-1].why)+'</p><details><summary>'+
       (wrong.length ? '틀린 '+wrong.join('·')+'번 포함 · ' : '')+'관련 문항 '+c.numbers.join('·')+'번</summary><ul>'+details+'</ul></details></article>';
   }).join("")+'</section>';
 }
@@ -237,12 +281,21 @@ function extendPracticeSessions() {
     if (s.finished) { s.pos = oldSize; s.finished = false; }
   }));
 }
-function result(g){
+async function result(g,stamp){
   const s=session(g);if(!s||!s.finished){openQuiz(g);return;}
   const count=s.answers.length,hits=s.answers.reduce((n,ans,i)=>n+(ans!=null&&s.correct?.[i]===true?1:0),0);
   header("","풀이 결과");
   main.innerHTML=`<div class="sum"><span class="tile">${icon("check")}</span><span class="kicker">${g==="review"?"오답 복습":esc(groupName(g))}</span><h1 class="heading">풀이를 마쳤어요</h1><div class="rec-count">${hits}<small> / ${count}</small></div><p class="sub">${isPaper(g)?attemptsFor(g).length+"번째 풀이 · "+scoreOf(hits,count)+"점 / 100점":"이번에 맞힌 문제 · 정답률 "+Math.round(hits/count*100)+"%"}</p></div><div class="actions vertical">${button("오답노트 보기 "+icon("arr"),"tab","notes","primary full")}${g==="review"?button("복습할 문제로 돌아가기","tab","notes","outline full"):button(isPaper(g)?"이 회차 다시 풀기":"이 단원 다시 풀기","restart",g,"outline full")}${isPaper(g)?button("내 학습 기록 보기","scores","","outline full"):""}</div>`;
-  main.insertAdjacentHTML("beforeend", conceptReview(g, s));
+  if (!isSelectedPaper(g)) {
+    main.insertAdjacentHTML("beforeend",conceptReview(g,s));
+    return;
+  }
+  try {
+    const items=await Promise.all(selectedGroups.get(g).map((slot,i)=>getQuestion(g,i)));
+    if (epoch===stamp) main.insertAdjacentHTML("beforeend",conceptReview(g,s,items));
+  } catch {
+    if (epoch===stamp) main.insertAdjacentHTML("beforeend",'<p>개념 정리를 열려면 회차 자료가 필요해요.</p>'+button("다시 불러오기","retry"));
+  }
 }
 function answer(i){
   if(!current||!Number.isInteger(i)||i<0||i>3)return;
@@ -294,7 +347,7 @@ function render(scroll=true){
   else if(page==="scores"){
     header("","내 학습 기록");
     main.innerHTML='<div class="section-intro"><h1>내 학습 기록</h1><p class="sub">기출 회차를 눌러 각 풀이의 점수를 확인하세요.</p></div>'+historyCards();
-  }else if(page==="info")info();else if(page==="result")result(g);else exams();
+  }else if(page==="info")info();else if(page==="result")result(g,tick);else exams();
 }
 document.addEventListener("click",event=>{
   const button=event.target.closest("button[data-do]");if(!button||button.disabled)return;
@@ -306,6 +359,7 @@ document.addEventListener("click",event=>{
     case "back":back();break;
     case "year":if(edit(st=>st.year=v))refresh();break;
     case "group":openQuiz(v);break;
+    case "mode":if (["past","apply"].includes(v)&&edit(st=>st.practiceMode=v))refresh();break;
     case "filter":filter=v;refresh();break;
     case "one":review([v]);break;
     case "review-all":review(entries(filter==="done").map(([id])=>id));break;

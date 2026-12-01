@@ -39,7 +39,7 @@ def run(apk, screenshots=None):
                 p=route.request.url.removeprefix(ORIGIN)
                 if p.startswith("/ui/"):
                     n=p.split("/")[-1]
-                    if n not in ("index.html","style.css","reader.js","catalog.js","app.js","core.js","study-cases.js","basics.js","foundations.js","sides.js","staples.js","vegetables.js"):
+                    if n not in ("index.html","style.css","reader.js","catalog.js","app.js","core.js","study-cases.js","basics.js","foundations.js","sides.js","staples.js","vegetables.js","ranked.js"):
                         return route.fulfill(status=404,body="")
                     mime={"html":"text/html","css":"text/css","js":"application/javascript"}[n.split(".")[-1]]
                     return route.fulfill(content_type=mime+"; charset=utf-8",body=asset(n))
@@ -114,13 +114,14 @@ def run(apk, screenshots=None):
         expect(p.locator(".feedback")).to_contain_text("가져오기 동작을 확인하는 테스트")
         click("back")
         click("tab","practice");expect(p.locator(".list .row")).to_have_count(27)
-        data=p.evaluate("()=>ALL_LESSONS.map(l=>makeLesson(l))")
+        click("mode","apply")
+        data=p.evaluate("()=>Object.keys(RANKED_UNITS).map(id=>memory.get('apply-'+id))")
         qs=[q for group in data for q in group]
         assert len(qs)==len({q["id"] for q in qs})==540
         assert all(len(set(q["options"]))==4 and len(q["why"])>20 and 0<=q["answer"]<4 for q in qs)
-        click("group","practice-grain");expect(p.locator(".q-card h1")).to_contain_text("쌀가루")
+        click("group","apply-practice-grain");expect(p.locator(".frequency")).to_contain_text("47회차")
         assert p.evaluate("document.documentElement.scrollWidth===innerWidth")
-        for i,q in enumerate(next(qs for qs in data if qs[0]["group"]=="practice-grain")):
+        for i,q in enumerate(next(qs for qs in data if qs[0]["group"]=="apply-practice-grain")):
             choice=q["answer"] if i else (q["answer"]+1)%4
             click("answer",str(choice))
             expect(p.locator(".feedback")).to_contain_text(q["why"])
@@ -137,6 +138,11 @@ def run(apk, screenshots=None):
         # Every screen must also fit a narrow Galaxy display.
         p.set_viewport_size({"width":320,"height":690});home()
         assert p.evaluate("document.documentElement.scrollWidth===innerWidth")
+        # Cache a complete synthetic corpus so the ranked route can exercise all dates.
+        p.evaluate("""async items=>{for(const d of EXAM_DATES) if(!memory.has(d)) {
+          const qs=items.map(q=>({...q,group:d,id:d+"#"+q.no}));
+          memory.set(d,qs);
+        }}""",p.evaluate("()=>memory.get('2016-01-24')"))
         print(p.evaluate((ROOT/'tests/check_learning.js').read_text()))
         ctx.close()
         ctx=launch();p=attach(ctx)

@@ -80,7 +80,7 @@ const PaperReader = (() => {
       const no=i+1;if(Number(m[1])!==no)throw Error("빠진 문항이나 순서가 바뀐 문항이 있어요.");
       const card=normalized.slice(m.index+m[0].length,starts[i+1]?.index??normalized.length);
       const lines=card.split("\n").map(s=>s.trim()).filter(Boolean);
-      while(lines.length && /^(위생 관리 및 법규|식품학·영양|식품학 · 영양|공중보건학|구매·검수 관리|저장·재고 관리|원가 관리|조리이론·기초조리|한식 조리 실무|안전 관리|2026년 현행화)/.test(lines[0]))lines.shift();
+      while(lines.length && /^(위생 관리 및 법규|식품학·영양|식품학 · 영양|공중보건학|구매·검수 관리|저장·재고 관리|원가 관리|조리이론·기초조리|한식 조리 실무|안전 관리|2026년 현행화)(?:\s*2026년 현행화)?$/.test(lines[0]))lines.shift();
       const joined=lines.join("\n");const key=joined.match(/(?:^|\n)정답\s*[:：]?\s*([①②③④])/);
       if(!key)throw Error(no+"번 정답 표시를 찾을 수 없어요.");
       const before=joined.slice(0,key.index);

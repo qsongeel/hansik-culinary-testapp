@@ -16,7 +16,7 @@ import java.net.URL;
 public final class ReaderClient extends WebViewClient {
     static final String ASSET = "https://appassets.androidplatform.net/ui/";
     static final String PAPER = "https://appassets.androidplatform.net/paper/";
-    static final String TITLE = "HansikNote/1.2 (personal exam reader)";
+    static final String TITLE = "HansikNote/1.3 (personal exam reader)";
     private static WebResourceResponse text(String mime, InputStream stream) {
         return new WebResourceResponse(mime, "UTF-8", stream);
     }
@@ -28,7 +28,7 @@ public final class ReaderClient extends WebViewClient {
         try {
             if (url.startsWith(ASSET)) {
                 String name = url.substring(ASSET.length());
-                if (!name.matches("(index\\.html|style\\.css|catalog\\.js|reader\\.js|app\\.js|core\\.js|study-cases\\.js|foundations\\.js|basics\\.js|staples\\.js|sides\\.js|vegetables\\.js)")) return empty();
+                if (!name.matches("(index\\.html|style\\.css|catalog\\.js|reader\\.js|app\\.js|core\\.js|study-cases\\.js|foundations\\.js|basics\\.js|staples\\.js|sides\\.js|vegetables\\.js|ranked\\.js)")) return empty();
                 String mime = name.endsWith(".html") ? "text/html" : name.endsWith(".css") ? "text/css" : "application/javascript";
                 return text(mime, view.getContext().getAssets().open(name));
             }

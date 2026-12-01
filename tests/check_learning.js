@@ -65,40 +65,50 @@
   await home(); click("tab","practice");
   await until(()=>document.querySelector("details.scale"));
   assert(document.querySelectorAll(".list .row").length===27,"Wrong lesson count");
-  const bank=ALL_LESSONS.flatMap(makeLesson);
-  assert(bank.length===540 && new Set(bank.map(q=>q.id)).size===540 && new Set(bank.map(q=>q.prompt)).size===540,"Duplicate or missing questions");
-  assert(bank.every(q=>q.options.length===4 && new Set(q.options).size===4 && q.why.length>=20),"Invalid exercise");
-  assert(new Set(bank.filter(q=>q.topic).map(q=>q.topic)).size===20,"Missing topics");
   const levels=new Set();
-  for(const lesson of ALL_LESSONS) {
-    click("group",lesson.id);
-    await until(()=>current?.g===lesson.id || document.querySelector(".rec-count"));
-    if(document.querySelector(".rec-count")) {
-      click("restart",lesson.id);
-      await until(()=>current?.g===lesson.id);
+  for (const mode of ["apply","past"]) {
+    click("mode",mode);
+    for (const [unit,slots] of Object.entries(RANKED_UNITS)) {
+      const group=mode+"-"+unit;
+      click("group",group);
+      await until(()=>current?.g===group || document.querySelector(".rec-count"));
+      if(document.querySelector(".rec-count")){
+        click("restart",group);
+        await until(()=>current?.g===group);
+      }
+      const prompts=[],sources=new Set();
+      for(let i=0;i<20;i++){
+        await until(()=>current?.g===group && current.pos===i);
+        const q=current.q, [, ,topic,date,no]=slots[i], evidence=MEASURED_TOPICS[topic];
+        const count=Object.keys(evidence.papers).length, stars=1+[5,12,24,36].filter(n=>count>=n).length;
+        assert(i===0 || count<=Object.keys(MEASURED_TOPICS[slots[i-1][2]].papers).length,"Frequency ordering "+group);
+        assert(evidence.papers[date].includes(no),"Wrong selected reference");
+        assert(q.date===date && q.examNo===no && q.options.length===4,"Wrong question identity");
+        if(mode==="past") {
+          const original=(await readGroup(date))[no-1];
+          assert(q.prompt===original.prompt && q.answer===original.answer,"Source question mismatch");
+        }
+        const badge=document.querySelector(".frequency-details");
+        assert(badge.querySelector("b").textContent==="★".repeat(stars)+"☆".repeat(5-stars),"Wrong stars "+group+" "+i);
+        assert(badge.textContent.includes(count+" / 47회차"),"Wrong denominator");
+        if(i===10||i===19) badge.querySelector("summary").click();
+        const links=[...badge.querySelectorAll("a")];
+        assert(links.length===count && links.every(a=>Object.entries(evidence.papers).some(([d,ns])=>a.href===paperURL(d)&&a.textContent.includes(ns.join("·")+"번"))),"Evidence links");
+        prompts.push(q.prompt); sources.add(date+"#"+no); levels.add(stars);
+        click("answer",q.answer);
+        await until(()=>document.querySelector(".feedback"));
+        assert(document.querySelector(".feedback").textContent.includes(q.why),"Question explanation missing");
+        click("next");
+      }
+      assert(sources.size===20,"Duplicate selected source within unit");
+      await until(()=>document.querySelector(".concept-review"));
+      const review=document.querySelector(".concept-review");
+      assert(review.querySelectorAll("li").length===20&&prompts.every(q=>review.textContent.includes(q)),"Incomplete chapter review");
+      click("back");
+      await until(()=>document.querySelector("details.scale"));
     }
-    for(let i=0;i<lesson.rows.length;i++) {
-      await until(()=>current?.g===lesson.id && current.pos===i);
-      const q=current.q, refs=TOPIC_EVIDENCE[q.topic]?.papers || {};
-      const dates=Object.keys(refs), stars=Math.ceil(dates.length/2);
-      assert(dates.every(d=>EXAM_DATES.includes(d)&&refs[d]>=1&&refs[d]<=60),"Invalid reference");
-      if (q.topic) assert(document.querySelector(".frequency b").textContent==="★".repeat(stars)+"☆".repeat(5-stars),"Wrong stars");
-      if (q.topic) levels.add(stars);
-      click("answer",q.answer);
-      await until(()=>document.querySelector(".feedback"));
-      const links=[...document.querySelectorAll(".feedback .sources a")];
-      assert(document.querySelector(".feedback").innerText.includes(q.why),"Explanation missing");
-      assert(links.length===dates.length && links.every(a=>dates.some(d=>a.href===paperURL(d)&&a.textContent.includes(refs[d]+"번"))),"Source link missing");
-      click("next");
-    }
-    await until(()=>document.querySelector(".rec-count"));
-    const review = document.querySelector(".concept-review");
-    assert(review && review.querySelectorAll("li").length===20, "Incomplete concept review for "+lesson.id);
-    assert(lesson.rows.every(([prompt]) => review.textContent.includes(prompt)), "Missing question in review");
-    click("back");
-    await until(()=>document.querySelector("details.scale"));
   }
   assert(levels.size===5,"Unexpected star coverage");
   assert(JSON.stringify(state.paperAttempts)===before,"Practice changed exam history");
-  return "PASS 3 independent scores, second paper, resume and reopen, 540 exercises with chapter reviews, 20 measured topics, 5 star levels and original references";
+  return "PASS 27 chapters x 20 questions x 2 modes, all five star levels, numbered evidence before submission, result concepts and independent paper scores";
 })()

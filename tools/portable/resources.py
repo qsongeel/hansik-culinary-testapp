@@ -27,7 +27,7 @@ PACKAGE='kr.studynote.hansik'
 ICON=0x7f010000
 def manifest(project):
     root=ET.parse(project/'app/src/main/AndroidManifest.xml').getroot()
-    root.attrib.update({'package':PACKAGE,'{'+NS+'}versionCode':'3','{'+NS+'}versionName':'1.2.0'})
+    root.attrib.update({'package':PACKAGE,'{'+NS+'}versionCode':'4','{'+NS+'}versionName':'1.3.0'})
     root.insert(0,ET.Element('uses-sdk',{'{'+NS+'}minSdkVersion':'26','{'+NS+'}targetSdkVersion':'34'}))
     strings=sorted(ATTR,key=ATTR.get)
     for s in ['android',NS]+[s for el in root.iter() for s in [el.tag,*el.attrib.values(),*(k.split('}')[-1] for k in el.attrib)]]:
