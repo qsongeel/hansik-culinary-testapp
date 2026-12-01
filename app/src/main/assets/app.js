@@ -127,12 +127,21 @@ function exams(){
 }
 function practice(){
   header("practice");
-  main.innerHTML=`<div class="section-intro"><span class="kicker">오프라인 학습</span><h1>개념 연습</h1><p class="sub">공개 기출에서 반복된 20개 개념을 100문항으로 연습해요. 각 문제의 별은 표본 10회차에서 같은 개념이 나온 횟수를 나타내요.</p></div><details class="sources scale"><summary>빈출도 별점 기준</summary><p>2004~2016년 공개 기출 중 서로 다른 연도의 10회차, 600문항을 살폈어요. 같은 회차에 여러 번 나온 개념도 한 번만 셌어요.</p><p>★ 1~2회 · ★★ 3~4회 · ★★★ 5~6회 · ★★★★ 7~8회 · ★★★★★ 9~10회</p></details><div class="list">${LESSONS.map((l,i)=>row(["leaf","bowl","leaf","bowl","list","stack","check","stack","check","book"][i],l.name,l.note+" · 10문항","group",l.id,(state.sessions[l.id]?`<span class="badge">${esc(sessionText(l.id))}</span>`:""))).join("")}</div>`;
-  const earlier=LEGACY_LESSONS.filter(l => state.sessions[l.id]?.answers.some(v=>v!=null));
-  if (earlier.length) {
-    const rows=earlier.map(l=>row("book",l.name,sessionText(l.id),"group",l.id)).join("");
-    main.insertAdjacentHTML("beforeend",'<details class="sources"><summary>이전 버전에서 푼 단원</summary><div class="list">'+rows+'</div></details>');
-  }
+  const sections = [
+    ["위생과 안전", ["hygiene", "practice-sanitation", "practice-processing", "practice-public", "safety"]],
+    ["재료와 구매", ["ingredients", "practice-grain", "practice-protein", "practice-plants", "practice-oils", "practice-nutrition", "practice-storage", "purchase", "practice-math"]],
+    ["한식 기초", ["cooking", "kitchen"]],
+    ["조리법별 연습", LESSONS.filter(l => l.id.startsWith("dish-")).map(l => l.id)]
+  ];
+  const count = ALL_LESSONS.reduce((sum, l) => sum + l.rows.length, 0);
+  main.innerHTML = `<div class="section-intro"><span class="kicker">오프라인 학습</span><h1>개념 연습</h1><p class="sub">${ALL_LESSONS.length}단원 · 자체 연습 ${count}문항</p></div>` +
+    sections.filter(([, ids]) => ids.length).map(([name, ids]) =>
+      '<section><h2>'+esc(name)+'</h2><div class="list">'+ids.map(id => {
+        const l = byGroup.get(id);
+        const badge = state.sessions[id] ? '<span class="badge">'+esc(sessionText(id))+'</span>' : "";
+        return row("book", l.name, l.rows.length+"문항 · "+l.note, "group", id, badge);
+      }).join("")+'</div></section>'
+    ).join("") + '<details class="sources scale"><summary>빈출도 별점 기준</summary><p>기존 20개 빈출 개념에 한해 10개 기출 회차에서 확인한 횟수를 표시해요. 별 하나당 두 회차예요.</p></details>';
 }
 function entries(completed){
   return Object.entries(state.records).filter(([,r])=>r.wrong>0 && (r.streak>=2)===completed)
@@ -150,7 +159,7 @@ function notes(){
 }
 function info(){
   header("","자료 안내");
-  main.innerHTML=`<div class="section-intro"><h1>자료 안내</h1></div><div class="list"><div class="row detail"><div><strong>연도별 기출</strong><p>2004~2016년 지필 기출 47회차를 시행일로 찾을 수 있어요. 선택한 회차의 문제와 해설은 쿡패스의 공개 페이지에서 이 기기로 읽어 와요. 법령이 바뀐 일부 문항은 쿡패스의 수정판이에요.</p>${anchor("쿡패스 기출 목록",SOURCE_INDEX)} · ${anchor("전자문제집 CBT",CBT_INDEX)}</div></div><div class="row detail"><div><strong>개념 연습</strong><p>공개 기출 10회차 600문항에서 반복 확인한 개념을 바탕으로 만든 100문항이에요. 별점은 각 개념이 확인된 회차 수를 나타내요. 기출은 시행 당시 기준을 함께 확인하세요.</p>${anchor("큐넷 한식조리기능사",QNET)}</div></div><div class="row detail"><div><strong>휴대폰에 저장되는 기록</strong><p>기출 회차별 점수와 풀이 횟수, 진도와 오답은 이 앱 안에 저장돼요. 앱을 닫아도 유지되며 앱 데이터를 지우거나 삭제하면 기록도 지워져요.</p></div></div></div>`;
+  main.innerHTML=`<div class="section-intro"><h1>자료 안내</h1></div><div class="list"><div class="row detail"><div><strong>연도별 기출</strong><p>2004~2016년 지필 기출 47회차를 시행일로 찾을 수 있어요. 선택한 회차의 문제와 해설은 쿡패스의 공개 페이지에서 이 기기로 읽어 와요. 법령이 바뀐 일부 문항은 쿡패스의 수정판이에요.</p>${anchor("쿡패스 기출 목록",SOURCE_INDEX)} · ${anchor("전자문제집 CBT",CBT_INDEX)}</div></div><div class="row detail"><div><strong>개념 연습</strong><p>필기 범위에 맞춘 자체 연습문제예요. 단원을 마치면 문제별 근거와 핵심 개념을 다시 볼 수 있어요. 별점은 각 개념이 확인된 회차 수를 나타내요. 기출은 시행 당시 기준을 함께 확인하세요.</p>${anchor("큐넷 한식조리기능사",QNET)}</div></div><div class="row detail"><div><strong>휴대폰에 저장되는 기록</strong><p>기출 회차별 점수와 풀이 횟수, 진도와 오답은 이 앱 안에 저장돼요. 앱을 닫아도 유지되며 앱 데이터를 지우거나 삭제하면 기록도 지워져요.</p></div></div></div>`;
 }
 async function readGroup(g){
   if(memory.has(g)) return memory.get(g);
@@ -196,11 +205,45 @@ async function quiz(g,stamp){
     main.innerHTML=`<div class="errorbox"><span class="tile">${icon("book")}</span><h2>회차를 불러오지 못했어요</h2><p>${esc(groupName(group))}의 연결 상태나 원문 형식을 확인해 주세요. 이미 저장한 다른 회차와 개념 연습은 계속 풀 수 있어요.</p><div class="actions">${button("다시 시도","retry","","primary")}${button("개념 연습","tab","practice")}</div>${isPaper(group)?anchor("쿡패스에서 원문 열기",paperURL(group)):""}</div><details class="manual"><summary>원문을 복사해 가져오기</summary><p class="sub">위 링크에서 해당 회차 페이지 전체를 복사한 후 여기에 붙여넣으세요. 시행일, 60문항과 정답·해설을 확인한 뒤 이 기기에 저장해요.</p><textarea id="paper-text" aria-label="복사한 기출 원문" placeholder="시행일과 전체 문항을 붙여넣으세요"></textarea>${button("이 회차 가져오기","paste-paper",group,"primary")}<p id="paste-error" role="status"></p></details>`;
   }
 }
+function conceptReview(g, session) {
+  const lesson = byGroup.get(g);
+  if (!lesson) return "";
+  const questions = memory.get(g);
+  const concepts = [...(lesson.concepts || [])];
+  const original = originalSummaries[g];
+  if (original) {
+    concepts.unshift(...[0, 1].map(i => ({
+      title: original[2*i], explanation: original[2*i+1],
+      numbers: Array.from({length: 5}, (_, n) => 5*i+n+1)
+    })));
+  } else if (LEGACY_LESSONS.includes(lesson)) {
+    concepts.unshift({title: "기본 문제 다시 보기", explanation: lesson.note, numbers: Array.from({length: 10}, (_, n) => n+1)});
+  }
+  return '<section class="concept-review"><h2>단원 핵심 개념</h2>'+concepts.map(c => {
+    const wrong = c.numbers.filter(n => session.correct?.[n-1] === false);
+    const details = c.numbers.map(n => {
+      const q = questions[n-1];
+      return '<li><strong>'+n+'번 · '+esc(q.prompt)+'</strong><p>정답 · '+esc(q.options[q.answer])+'</p><p>'+esc(q.why)+'</p></li>';
+    }).join("");
+    return '<article><h3>'+esc(c.title)+'</h3><p>'+esc(c.explanation)+'</p><details><summary>'+
+      (wrong.length ? '틀린 '+wrong.join('·')+'번 포함 · ' : '')+'관련 문항 '+c.numbers.join('·')+'번</summary><ul>'+details+'</ul></details></article>';
+  }).join("")+'</section>';
+}
+function extendPracticeSessions() {
+  const pending = ALL_LESSONS.filter(l => state.sessions[l.id]?.answers.length < l.rows.length);
+  if (!pending.length) return;
+  edit(st => pending.forEach(l => {
+    const s = st.sessions[l.id], oldSize = s.answers.length;
+    s.answers.push(...Array(l.rows.length-oldSize).fill(null));
+    if (s.finished) { s.pos = oldSize; s.finished = false; }
+  }));
+}
 function result(g){
   const s=session(g);if(!s||!s.finished){openQuiz(g);return;}
   const count=s.answers.length,hits=s.answers.reduce((n,ans,i)=>n+(ans!=null&&s.correct?.[i]===true?1:0),0);
   header("","풀이 결과");
-  main.innerHTML=`<div class="sum"><span class="tile">${icon("check")}</span><span class="kicker">${g==="review"?"오답 복습":esc(groupName(g))}</span><h1 class="heading">풀이를 마쳤어요</h1><div class="rec-count">${hits}<small> / ${count}</small></div><p class="sub">${isPaper(g)?attemptsFor(g).length+"번째 풀이 · "+scoreOf(hits,count)+"점 / 100점":"이번에 맞힌 문제 · 정답률 "+Math.round(hits/count*100)+"%"}</p></div><div class="actions vertical">${button("오답노트 보기 "+icon("arr"),"tab","notes","primary full")}${g==="review"?button("복습할 문제로 돌아가기","tab","notes","outline full"):button("이 회차 다시 풀기","restart",g,"outline full")}${isPaper(g)?button("내 학습 기록 보기","scores","","outline full"):""}</div>`;
+  main.innerHTML=`<div class="sum"><span class="tile">${icon("check")}</span><span class="kicker">${g==="review"?"오답 복습":esc(groupName(g))}</span><h1 class="heading">풀이를 마쳤어요</h1><div class="rec-count">${hits}<small> / ${count}</small></div><p class="sub">${isPaper(g)?attemptsFor(g).length+"번째 풀이 · "+scoreOf(hits,count)+"점 / 100점":"이번에 맞힌 문제 · 정답률 "+Math.round(hits/count*100)+"%"}</p></div><div class="actions vertical">${button("오답노트 보기 "+icon("arr"),"tab","notes","primary full")}${g==="review"?button("복습할 문제로 돌아가기","tab","notes","outline full"):button(isPaper(g)?"이 회차 다시 풀기":"이 단원 다시 풀기","restart",g,"outline full")}${isPaper(g)?button("내 학습 기록 보기","scores","","outline full"):""}</div>`;
+  main.insertAdjacentHTML("beforeend", conceptReview(g, s));
 }
 function answer(i){
   if(!current||!Number.isInteger(i)||i<0||i>3)return;
@@ -291,4 +334,4 @@ PaperReader.restore().then(saved=>{
     state=saved;
     try{localStorage.setItem(PERSIST,JSON.stringify(saved));}catch{}
   }
-}).catch(()=>{}).finally(()=>{importOldScores();render();});
+}).catch(()=>{}).finally(()=>{importOldScores();extendPracticeSessions();render();});

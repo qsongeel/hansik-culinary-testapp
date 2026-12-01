@@ -72,7 +72,7 @@ def verify(path):
                 elems.setdefault(tag,[]).append(attrs)
             p+=length
         assert elems['manifest'][0]['package']=='kr.studynote.hansik'
-        assert elems['manifest'][0]['versionCode']==2 and elems['manifest'][0]['versionName']=='1.1.0'
+        assert elems['manifest'][0]['versionCode']==3 and elems['manifest'][0]['versionName']=='1.2.0'
         assert elems['application'][0]['label']=='한식조리기능사 완전정복'
         assert elems['uses-sdk'][0]=={'minSdkVersion':26,'targetSdkVersion':34}
         assert elems['activity'][0]['exported'] and elems['activity'][0]['name']=='.MainActivity'
