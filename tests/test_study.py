@@ -39,7 +39,7 @@ def run(apk, screenshots=None):
                 p=route.request.url.removeprefix(ORIGIN)
                 if p.startswith("/ui/"):
                     n=p.split("/")[-1]
-                    if n not in ("index.html","style.css","reader.js","catalog.js","app.js","core.js"):
+                    if n not in ("index.html","style.css","reader.js","catalog.js","app.js","core.js","study-cases.js","basics.js","foundations.js","sides.js","staples.js","vegetables.js"):
                         return route.fulfill(status=404,body="")
                     mime={"html":"text/html","css":"text/css","js":"application/javascript"}[n.split(".")[-1]]
                     return route.fulfill(content_type=mime+"; charset=utf-8",body=asset(n))
@@ -113,20 +113,20 @@ def run(apk, screenshots=None):
         click("answer", "1")
         expect(p.locator(".feedback")).to_contain_text("가져오기 동작을 확인하는 테스트")
         click("back")
-        click("tab","practice");expect(p.locator(".list .row")).to_have_count(10)
-        data=p.evaluate("()=>LESSONS.map(l=>makeLesson(l))")
+        click("tab","practice");expect(p.locator(".list .row")).to_have_count(27)
+        data=p.evaluate("()=>ALL_LESSONS.map(l=>makeLesson(l))")
         qs=[q for group in data for q in group]
-        assert len(qs)==len({q["id"] for q in qs})==100
+        assert len(qs)==len({q["id"] for q in qs})==540
         assert all(len(set(q["options"]))==4 and len(q["why"])>20 and 0<=q["answer"]<4 for q in qs)
         click("group","practice-grain");expect(p.locator(".q-card h1")).to_contain_text("쌀가루")
         assert p.evaluate("document.documentElement.scrollWidth===innerWidth")
-        for i,q in enumerate(data[0]):
+        for i,q in enumerate(next(qs for qs in data if qs[0]["group"]=="practice-grain")):
             choice=q["answer"] if i else (q["answer"]+1)%4
             click("answer",str(choice))
             expect(p.locator(".feedback")).to_contain_text(q["why"])
             if i==0:shot("feedback")
             click("next")
-        expect(p.locator(".rec-count")).to_contain_text("9 / 10")
+        expect(p.locator(".rec-count")).to_contain_text("19 / 20")
         click("tab","notes");expect(p.locator(".note-row")).to_have_count(2);shot("notes")
         click("review-all");expect(p.locator(".progress-head")).to_contain_text("1 / 2")
         click("answer","1");click("next");expect(p.locator(".progress-head")).to_contain_text("2 / 2")
@@ -144,7 +144,7 @@ def run(apk, screenshots=None):
         assert p.evaluate("attemptsFor('2016-01-24').map(a => a.hits)") == [36,42,50]
         ctx.close()
     if z:z.close()
-    print("PASS: APK UI, 13 years/47 dates, offline 100, immediate feedback, persistent round, wrong-note lifecycle, offline reuse, failure path, narrow layout")
+    print("PASS: APK UI, 13 years/47 dates, offline 540, immediate feedback, persistent round, wrong-note lifecycle, offline reuse, failure path, narrow layout")
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('apk',nargs='?',type=Path);parser.add_argument('--screenshots',type=Path)
     args=parser.parse_args();run(args.apk,args.screenshots)

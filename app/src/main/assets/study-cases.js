@@ -1,7 +1,7 @@
 "use strict";
 
-// Each case teaches one concept with two separate questions. The candidates
-// for each question come from the other cases in the same group of five.
+// The first option in each authored row is correct. makeLesson assigns the
+// displayed order. Append both rounds after the original, stable question IDs.
 function addStudyCases(id, name, note, cases) {
   let lesson = ALL_LESSONS.find(item => item.id === id);
   if (!lesson) {
@@ -10,19 +10,23 @@ function addStudyCases(id, name, note, cases) {
     ALL_LESSONS.push(lesson);
   }
   const first = lesson.rows.length;
-  for (const column of [1, 3]) {
-    cases.forEach((item, index) => {
-      const start = index - index % 5;
-      const alternatives = [1, 2, 3].map(offset => cases[start + (index + offset) % 5][column + 1]);
-      lesson.rows.push([item[column], item[column + 1], ...alternatives, item[5]]);
-    });
+  for (const round of [0, 1]) {
+    for (const item of cases) {
+      lesson.rows.push([...item.questions[round], item.explanation]);
+    }
   }
-  lesson.concepts = cases.map(([title, , , , , explanation], index) => ({
+  lesson.concepts = cases.map(({title, explanation}, index) => ({
     title, explanation, numbers: [first + index + 1, first + cases.length + index + 1]
   }));
 }
 
 const originalSummaries = {
+  hygiene: ["오염과 원재료", "생식 재료와 생고기를 나눠 다루고 기구는 세척 뒤 소독한다. 선도가 떨어진 생선의 어취와 감자 싹의 자연독은 관리 방법이 다르다.", "위해요소와 감시", "나무 조각은 물리적 위해, 세제는 화학적 위해다. 생고기는 아래 선반에 보관하고 중요관리점의 실제 측정값을 기록한다."],
+  ingredients: ["전분과 도정", "물과 열로 호화된 전분은 저장 중 노화될 수 있다. 건열로는 호정화가 일어난다. 현미에서 겨층과 배아를 더 깎으면 백미가 된다.", "단백질과 식물 성분", "콜라겐은 습열에서 젤라틴이 될 수 있고 드립은 해동 중 빠지는 액체다. 사과 단면은 효소적 갈변, 찹쌀의 찰기는 아밀로펙틴과 관계된다."],
+  purchase: ["필요량과 재료비율", "가식률은 손질 뒤 중량÷구매량이다. 필요 중량은 1인량에 인원수를 곱하고, 재료비율은 재료비÷판매가로 계산한다.", "입고·재고와 발주", "동일 규격끼리 단가를 비교한 뒤 검수한다. 발주점은 납품까지의 예상 사용량과 안전재고를 더해 구한다."],
+  cooking: ["열전달과 산도", "전도는 접촉, 대류는 유체 이동으로 열을 전달한다. 산을 넣으면 적양배추는 붉어지고 녹색 채소의 엽록소는 탁한 빛을 띨 수 있다.", "물성과 조작", "펙틴은 겔을 만들고 노른자는 유화를 돕는다. 과도한 가열은 달걀찜 조직을 거칠게 하며, 고기의 구운 향에는 마이야르 반응이 관여한다."],
+  kitchen: ["가열과 손질", "밥은 뜸으로 수분을 고르게 하고 맑은 육수는 거품을 걷는다. 물기를 조절하면 나물에 간이 고르게 배고 전옷도 균일하게 붙는다.", "조리 중 재료 변화", "소금 절임은 삼투, 김치의 신맛은 유기산, 식혜의 단맛은 전분의 당화와 관계된다. 가라앉은 전분물은 넣기 직전에 다시 섞는다."],
+  safety: ["조리 사고와 해동", "떨어지는 칼을 잡지 않고 도마가 밀리지 않게 고정한다. 절단기 청소 전에는 동력을 차단하고, 생고기는 냉장 조건에서 안전하게 해동한다.", "보관과 이동", "냉장고 냉기가 순환할 공간을 두고 팽창·손상된 캔은 사용하지 않는다. 뜨거운 냄비를 운반하기 전에는 통로와 바닥 상태를 확인한다."],
   "practice-grain": ["전분의 호화·노화·호정화", "물과 함께 가열하면 전분이 팽윤하고, 식혀 보관하면 일부 사슬이 다시 배열된다. 빵 껍질처럼 건열에서는 호정화가 일어날 수 있다.", "글루텐", "밀가루에 물을 넣고 치대면 단백질 그물이 발달한다. 탄력이 필요한 면과 부드러움이 필요한 과자는 반죽 방법이 다르다."],
   "practice-protein": ["달걀의 선도와 응고", "저장 중 수분과 이산화탄소가 빠지면 기실이 커지고 흰자가 묽어진다. 가열하면 단백질이 변성·응고한다.", "육류의 조직", "근육의 결과 결합조직을 보고 칼질과 가열법을 고른다. 결을 끊어 썰면 씹어야 할 섬유가 짧아진다."],
   "practice-plants": ["식품 색과 갈변", "절단한 과일은 산소·효소·기질이 만나 갈변한다. 갈색이 보이면 효소의 개입 여부와 가열 조건을 먼저 구별한다.", "겔 형성", "묽은 액체도 분자들이 그물 구조를 만들어 물을 잡으면 겔이 된다. 과일 잼에서는 펙틴의 종류와 당·산 조건이 중요하다."],

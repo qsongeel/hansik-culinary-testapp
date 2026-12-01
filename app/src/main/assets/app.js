@@ -216,8 +216,7 @@ function conceptReview(g, session) {
       title: original[2*i], explanation: original[2*i+1],
       numbers: Array.from({length: 5}, (_, n) => 5*i+n+1)
     })));
-  } else if (LEGACY_LESSONS.includes(lesson)) {
-    concepts.unshift({title: "기본 문제 다시 보기", explanation: lesson.note, numbers: Array.from({length: 10}, (_, n) => n+1)});
+
   }
   return '<section class="concept-review"><h2>단원 핵심 개념</h2>'+concepts.map(c => {
     const wrong = c.numbers.filter(n => session.correct?.[n-1] === false);

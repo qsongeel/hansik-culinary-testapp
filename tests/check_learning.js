@@ -64,26 +64,26 @@
   assert(JSON.stringify(state.paperAttempts)===before,"Revisiting results double-counted");
   await home(); click("tab","practice");
   await until(()=>document.querySelector("details.scale"));
-  assert(document.querySelectorAll(".list .row").length===10,"Wrong lesson count");
-  const bank=LESSONS.flatMap(makeLesson);
-  assert(bank.length===100 && new Set(bank.map(q=>q.id)).size===100 && new Set(bank.map(q=>q.prompt)).size===100,"Duplicate or missing questions");
+  assert(document.querySelectorAll(".list .row").length===27,"Wrong lesson count");
+  const bank=ALL_LESSONS.flatMap(makeLesson);
+  assert(bank.length===540 && new Set(bank.map(q=>q.id)).size===540 && new Set(bank.map(q=>q.prompt)).size===540,"Duplicate or missing questions");
   assert(bank.every(q=>q.options.length===4 && new Set(q.options).size===4 && q.why.length>=20),"Invalid exercise");
-  assert(new Set(bank.map(q=>q.topic)).size===20,"Missing topics");
+  assert(new Set(bank.filter(q=>q.topic).map(q=>q.topic)).size===20,"Missing topics");
   const levels=new Set();
-  for(const lesson of LESSONS) {
+  for(const lesson of ALL_LESSONS) {
     click("group",lesson.id);
     await until(()=>current?.g===lesson.id || document.querySelector(".rec-count"));
     if(document.querySelector(".rec-count")) {
       click("restart",lesson.id);
       await until(()=>current?.g===lesson.id);
     }
-    for(let i=0;i<10;i++) {
+    for(let i=0;i<lesson.rows.length;i++) {
       await until(()=>current?.g===lesson.id && current.pos===i);
-      const q=current.q, refs=TOPIC_EVIDENCE[q.topic].papers;
+      const q=current.q, refs=TOPIC_EVIDENCE[q.topic]?.papers || {};
       const dates=Object.keys(refs), stars=Math.ceil(dates.length/2);
       assert(dates.every(d=>EXAM_DATES.includes(d)&&refs[d]>=1&&refs[d]<=60),"Invalid reference");
-      assert(document.querySelector(".frequency b").textContent==="★".repeat(stars)+"☆".repeat(5-stars),"Wrong stars");
-      levels.add(stars);
+      if (q.topic) assert(document.querySelector(".frequency b").textContent==="★".repeat(stars)+"☆".repeat(5-stars),"Wrong stars");
+      if (q.topic) levels.add(stars);
       click("answer",q.answer);
       await until(()=>document.querySelector(".feedback"));
       const links=[...document.querySelectorAll(".feedback .sources a")];
@@ -92,10 +92,13 @@
       click("next");
     }
     await until(()=>document.querySelector(".rec-count"));
+    const review = document.querySelector(".concept-review");
+    assert(review && review.querySelectorAll("li").length===20, "Incomplete concept review for "+lesson.id);
+    assert(lesson.rows.every(([prompt]) => review.textContent.includes(prompt)), "Missing question in review");
     click("back");
     await until(()=>document.querySelector("details.scale"));
   }
   assert(levels.size===5,"Unexpected star coverage");
   assert(JSON.stringify(state.paperAttempts)===before,"Practice changed exam history");
-  return "PASS 3 independent scores, second paper, resume and reopen, 100 questions, 20 topics, 5 star levels and original references";
+  return "PASS 3 independent scores, second paper, resume and reopen, 540 exercises with chapter reviews, 20 measured topics, 5 star levels and original references";
 })()
