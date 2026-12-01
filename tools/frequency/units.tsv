@@ -1,0 +1,28 @@
+# unit | unit-specific topics (priority seats) | other related concepts eligible for selection
+hygiene	ill clean haccp cross	toxin laws add
+ingredients	starch beans	egg tofu fish rice brown fat meat amylose sugar
+purchase	inventory yield	cost measure
+cooking	heat measure	egg emul starch brown greens gel red
+kitchen	set stock cookrice	heat salt kimchi meat egg tofu measure
+safety	accident freeze	cross clean ill oil haccp
+practice-grain	gluten starch	amylose rice cookrice
+practice-protein	egg meat	meatcolor emul freeze
+practice-plants	greens gel	red carot brown
+practice-oils	fish oil	fat fishcook
+practice-math	yield cost	inventory measure
+practice-nutrition	cal vit	loss mineral carot
+practice-sanitation	ill toxin	cross haccp clean
+practice-storage	water freeze	inventory salt oil
+practice-processing	add clean	emul oil haccp
+practice-public	health wqual	vector ill clean
+dish-rice	cookrice rice	amylose starch beans
+dish-porridge	taste starch	cookrice amylose beans rice
+dish-soup	stock heat	meat egg fish fishcook tofu
+dish-stew	tofu kimchi stock	ferment fishcook beans heat
+dish-jeon	egg heat	fishcook tofu meat gluten oil
+dish-raw	fish cross	salt ill red brown fishcook
+dish-braise	fishcook beans	meat tofu stock starch heat
+dish-grill	heat fishcook	meat brown fish oil meatcolor
+dish-namul	greens loss	red carot
+dish-stir	heat loss	oil carot greens brown meat
+dish-kimchi	kimchi salt	ferment greens water starch
